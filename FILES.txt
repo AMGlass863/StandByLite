@@ -1,0 +1,24 @@
+Check on GitHub that all these exist (19 Kotlin files + resources):
+app/src/main/java/app/standbylite/MainActivity.kt
+app/src/main/java/app/standbylite/MediaListenerService.kt
+app/src/main/java/app/standbylite/core/AppSettings.kt
+app/src/main/java/app/standbylite/core/History.kt
+app/src/main/java/app/standbylite/core/Ticks.kt
+app/src/main/java/app/standbylite/core/Widget.kt
+app/src/main/java/app/standbylite/ui/AppRoot.kt
+app/src/main/java/app/standbylite/ui/Components.kt
+app/src/main/java/app/standbylite/ui/EditSheet.kt
+app/src/main/java/app/standbylite/ui/LayoutGrid.kt
+app/src/main/java/app/standbylite/ui/SettingsScreen.kt
+app/src/main/java/app/standbylite/ui/SlotEditor.kt
+app/src/main/java/app/standbylite/ui/WidgetPicker.kt
+app/src/main/java/app/standbylite/widgets/ChunkyClock.kt
+app/src/main/java/app/standbylite/widgets/ClockWidgets.kt
+app/src/main/java/app/standbylite/widgets/MusicWidget.kt
+app/src/main/java/app/standbylite/widgets/SystemWidgets.kt
+app/src/main/java/app/standbylite/widgets/TimerWidgets.kt
+app/src/main/java/app/standbylite/widgets/Widgets.kt
+app/src/main/res/drawable/ic_launcher_foreground.xml
+app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml
+app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
+app/src/main/res/values/colors.xml
