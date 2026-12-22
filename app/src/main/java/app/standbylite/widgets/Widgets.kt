@@ -39,6 +39,7 @@ object Widgets {
             RamStorageWidget,
             CalendarWidget,
             MusicWidget,
+            MixerWidget,
             AlarmWidget,
         ).forEach { WidgetRegistry.register(it) }
     }
