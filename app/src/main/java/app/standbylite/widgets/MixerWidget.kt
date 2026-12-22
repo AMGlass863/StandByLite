@@ -1,7 +1,9 @@
 package app.standbylite.widgets
 
 import android.content.Context
-import android.media.MediaPlayer
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -32,37 +34,36 @@ private const val BGM = "bgm_field_in_the_morning_v2.mp3"
 
 /** Players live here, so sounds keep playing when the widget is swiped away. */
 private object Mixer {
-    private val players = mutableMapOf<String, MediaPlayer>()
+    private val players = mutableMapOf<String, ExoPlayer>()
     val on = mutableStateMapOf<String, Boolean>()
     val volume = mutableStateMapOf<String, Float>()
 
     fun files(c: Context, key: String): List<String> = if (key == BGM) listOf(BGM) else
         c.assets.list("ambient").orEmpty().filter { it.matches(Regex("ambient_${key}_(loop|\\d).*")) }.sorted()
 
-    private fun MediaPlayer.load(c: Context, f: String) {
-        c.assets.openFd("ambient/$f").use { setDataSource(it.fileDescriptor, it.startOffset, it.length) }
-        prepare()
+    private fun item(f: String): MediaItem {
+        val b = MediaItem.Builder().setUri("asset:///ambient/$f")
+        // This file ends with about a second of silence.
+        if (f.startsWith("ambient_thunder_2_")) b.setClippingConfiguration(
+            MediaItem.ClippingConfiguration.Builder().setEndPositionMs(8300).build())
+        return b.build()
     }
 
+    /** ExoPlayer preloads the next file, so the playlist repeats without a player gap. */
     fun play(c: Context, key: String) {
-        val p = players[key] ?: try {
-            val list = files(c, key)
-            var i = 0
-            MediaPlayer().apply {
-                load(c, list[0])
-                isLooping = list.size == 1
-                setOnCompletionListener {
-                    i = (i + 1) % list.size
-                    reset(); load(c, list[i]); setVolume(key, volume[key] ?: 0.5f); start()
-                }
-            }.also { players[key] = it }
-        } catch (e: Exception) { return }
+        val p = players.getOrPut(key) {
+            ExoPlayer.Builder(c).build().apply {
+                setMediaItems(files(c, key).map { item(it) })
+                repeatMode = Player.REPEAT_MODE_ALL
+                prepare()
+            }
+        }
         setVolume(key, volume[key] ?: 0.5f)
-        p.start()
+        p.play()
         on[key] = true
     }
     fun pause(f: String) { players[f]?.pause(); on[f] = false }
-    fun setVolume(f: String, v: Float) { volume[f] = v; players[f]?.setVolume(v, v) }
+    fun setVolume(f: String, v: Float) { volume[f] = v; players[f]?.volume = v }
 }
 
 private val icons = linkedMapOf(
