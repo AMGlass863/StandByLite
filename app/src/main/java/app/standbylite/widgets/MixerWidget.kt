@@ -67,7 +67,11 @@ private object Mixer {
         list.forEach { it.play() }
         on[key] = true
     }
-    fun pause(f: String) { players[f]?.forEach { it.pause() }; on[f] = false }
+    /** A switched-off sound frees its players (threads, decoders). The BGM is kept to remember its position. */
+    fun pause(f: String) {
+        if (f == BGM) players[f]?.forEach { it.pause() } else players.remove(f)?.forEach { it.release() }
+        on[f] = false
+    }
     fun setVolume(f: String, v: Float) { volume[f] = v; players[f]?.forEach { it.volume = v } }
 
     private val bgm get() = players[BGM]?.firstOrNull()
