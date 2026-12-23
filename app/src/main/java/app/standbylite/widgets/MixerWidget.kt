@@ -36,7 +36,7 @@ private const val BGM = "bgm_field_in_the_morning_v2.mp3"
 
 /** Players live here, so sounds keep playing when the widget is swiped away. */
 private object Mixer {
-    /** One looping player per file: all files of a sound play on top of each other. */
+    /** Up to two players per sound: the _loop file, and above it the numbered files one after another. */
     private val players = mutableMapOf<String, List<ExoPlayer>>()
     val on = mutableStateMapOf<String, Boolean>()
     val volume = mutableStateMapOf<String, Float>()
@@ -54,10 +54,11 @@ private object Mixer {
 
     fun play(c: Context, key: String) {
         val list = players.getOrPut(key) {
-            files(c, key).map { f ->
+            val (loop, numbered) = files(c, key).partition { it == BGM || it.startsWith("ambient_${key}_loop.") }
+            listOf(loop, numbered).filter { it.isNotEmpty() }.map { group ->
                 ExoPlayer.Builder(c).build().apply {
-                    setMediaItem(item(f))
-                    repeatMode = Player.REPEAT_MODE_ONE
+                    setMediaItems(group.map { item(it) })
+                    repeatMode = Player.REPEAT_MODE_ALL
                     prepare()
                 }
             }
