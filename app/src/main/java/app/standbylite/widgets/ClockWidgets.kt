@@ -104,7 +104,7 @@ object CalendarWidget : StandbyWidget {
     @Composable
     override fun Content(modifier: Modifier) {
         BoxWithConstraints(modifier.fillMaxSize()) {
-            if (maxHeight < 230.dp) Week() else Full(Modifier.fillMaxSize())
+            if (maxHeight < 260.dp) Week() else Full(Modifier.fillMaxSize())
         }
     }
 
@@ -193,50 +193,7 @@ object CalendarWidget : StandbyWidget {
     }
 }
 
-// ----------------------------------------------------------------- Countdown
-object CountdownWidget : StandbyWidget {
-    override val id = "countdown"
-    override val title = "Countdown"
-    override val category = "Utility"
-
-    @Composable
-    override fun Content(modifier: Modifier) {
-        val s = LocalSettings.current
-        val ctx = LocalContext.current
-        val tick by rememberMinuteTick()
-        var target by remember { mutableLongStateOf(s.getLong("cd_target", 0L)) }
-        val remaining = remember(tick, target) { target - System.currentTimeMillis() }
-
-        val text = when {
-            target == 0L -> "No date set"
-            remaining <= 0 -> "Done"
-            else -> {
-                val d = remaining / 86_400_000L
-                val h = (remaining / 3_600_000L) % 24
-                val m = (remaining / 60_000L) % 60
-                "${d}d ${h}h ${m}m"
-            }
-        }
-        val dateText = if (target == 0L) "" else
-            Instant.ofEpochMilli(target).atZone(ZoneId.systemDefault())
-                .format(DateTimeFormatter.ofPattern(if (s.use24h.value) "d MMM yyyy, HH:mm" else "d MMM yyyy, h:mm a"))
-
-        BoxWithConstraints(modifier.padding(16.dp)) {
-            val fs = minOf(maxHeight.value * 0.22f, maxWidth.value * 0.14f)
-            Column(Modifier.fillMaxSize(), Arrangement.Center, Alignment.CenterHorizontally) {
-                Text("COUNTDOWN", color = Dim, fontSize = 13.sp)
-                Text(text, color = Fg, fontSize = fs.sp, fontWeight = fw(FontWeight.Bold), fontFamily = ff(FontWeight.Bold), maxLines = 1)
-                if (dateText.isNotEmpty()) Text(dateText, color = Dim, fontSize = 14.sp)
-                Spacer(Modifier.height(14.dp))
-                OutlinedButton(onClick = {
-                    pickDateTime(ctx, s.use24h.value) { ms -> target = ms; s.putLong("cd_target", ms) }
-                }) { Text(if (target == 0L) "Set date" else "Change") }
-            }
-        }
-    }
-}
-
-private fun pickDateTime(ctx: Context, is24h: Boolean, onPicked: (Long) -> Unit) {
+internal fun pickDateTime(ctx: Context, is24h: Boolean, onPicked: (Long) -> Unit) {
     val now = LocalDate.now()
     DatePickerDialog(ctx, { _, y, m, d ->
         TimePickerDialog(ctx, { _, hh, mm ->
