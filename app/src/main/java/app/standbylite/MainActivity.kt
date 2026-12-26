@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // history backup: only checks the date when the app opens, no background work
+        PanelService.refresh(this)
         val s = settings
         val appCtx = applicationContext
         // every tab has its own stopwatch and its own backup
@@ -64,5 +65,6 @@ class MainActivity : ComponentActivity() {
         super.onPause()
         // save the stopwatch time before the app can be swiped away from recents
         StopwatchStore.checkpointAll(settings)
+        PanelService.refresh(this)
     }
 }
