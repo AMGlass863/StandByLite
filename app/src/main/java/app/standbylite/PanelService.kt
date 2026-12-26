@@ -18,6 +18,17 @@ import app.standbylite.widgets.*
 
 fun panelPrefs(c: Context): SharedPreferences = c.getSharedPreferences("panel", Context.MODE_PRIVATE)
 
+private val ICONS by lazy {
+    mapOf(
+        "←" to R.drawable.p_back, "‹" to R.drawable.p_left, "›" to R.drawable.p_right,
+        "▶" to R.drawable.p_play, "⏸" to R.drawable.p_pause, "⏹" to R.drawable.p_stop,
+        "⏮" to R.drawable.p_prev, "⏭" to R.drawable.p_next, "♫" to R.drawable.p_music,
+        "🔉" to R.drawable.p_voldown, "🔊" to R.drawable.p_volup, "🎚" to R.drawable.p_mix,
+        "⏳" to R.drawable.p_sand, "⏱" to R.drawable.p_watch, "⧉" to R.drawable.p_float,
+        "⚙" to R.drawable.p_gear, "⇄" to R.drawable.p_swap
+    )
+}
+
 /** Notification panel and floating timer. */
 class PanelService : Service() {
     companion object {
@@ -38,6 +49,27 @@ class PanelService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private val tick = Runnable { render() }
 
+    // music: the icon flips at once, then follows the player's real state
+    private var wanted: Boolean? = null
+    private var watched: MediaController? = null
+    private val watcher = object : MediaController.Callback() {
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            if (isPlaying(state) == wanted) wanted = null
+            render()
+        }
+        override fun onMetadataChanged(metadata: android.media.MediaMetadata?) = render()
+    }
+    private val forget = Runnable { wanted = null; render() }
+    private fun isPlaying(p: PlaybackState?) =
+        p?.state == PlaybackState.STATE_PLAYING || p?.state == PlaybackState.STATE_BUFFERING
+    private fun watch() {
+        val c = media()
+        if (c?.sessionToken == watched?.sessionToken) return
+        watched?.unregisterCallback(watcher)
+        watched = c
+        c?.registerCallback(watcher, handler)
+    }
+
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -57,6 +89,8 @@ class PanelService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(tick)
+        handler.removeCallbacks(forget)
+        watched?.unregisterCallback(watcher)
         removeFloating()
         super.onDestroy()
     }
@@ -86,7 +120,11 @@ class PanelService : Service() {
             "prev" -> media()?.transportControls?.skipToPrevious()
             "next" -> media()?.transportControls?.skipToNext()
             "play" -> media()?.let {
-                if (it.playbackState?.state == PlaybackState.STATE_PLAYING) it.transportControls.pause() else it.transportControls.play()
+                val play = !(wanted ?: isPlaying(it.playbackState))
+                if (play) it.transportControls.play() else it.transportControls.pause()
+                wanted = play
+                handler.removeCallbacks(forget)
+                handler.postDelayed(forget, 3000)
             }
             "back10", "fwd10" -> media()?.let {
                 val step = if (a == "fwd10") 10_000L else -10_000L
@@ -96,9 +134,15 @@ class PanelService : Service() {
             "volUp" -> volume(AudioManager.ADJUST_RAISE)
             "mixDown" -> mixerVolume(-0.1f)
             "mixUp" -> mixerVolume(0.1f)
-            "mixStop" -> mixerStopAll()
+            "mixToggle" -> if (mixerPlaying().isNotEmpty()) { saveMix(); mixerStopAll() } else lastMix().forEach { mixerPlay(applicationContext, it) }
         }
     }
+
+    private fun saveMix() {
+        val on = mixerPlaying()
+        if (on.isNotEmpty()) panelPrefs(this).edit().putString("mixLast", on.joinToString(",")).apply()
+    }
+    private fun lastMix() = panelPrefs(this).getString("mixLast", "rain").orEmpty().split(",")
 
     private fun pending(a: String): PendingIntent = PendingIntent.getForegroundService(
         this, a.hashCode(), Intent(this, PanelService::class.java).setAction(a),
@@ -117,7 +161,9 @@ class PanelService : Service() {
             .forEach { v.setViewVisibility(it, View.GONE) }
         fun set(id: Int, text: String, action: String? = null) {
             v.setViewVisibility(id, View.VISIBLE)
-            v.setTextViewText(id, text)
+            val icon = ICONS[text] ?: 0
+            v.setTextViewText(id, if (icon == 0) text else "")
+            v.setTextViewCompoundDrawables(id, 0, icon, 0, 0)
             if (action != null) v.setOnClickPendingIntent(id, pending(action))
         }
         fun clock(ms: Long, running: Boolean, down: Boolean) {
@@ -158,7 +204,7 @@ class PanelService : Service() {
                 set(R.id.a, "←", "back")
                 set(R.id.info, c?.metadata?.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) ?: "No music (tap ♫ for details)")
                 set(R.id.b, "⏮", "prev")
-                set(R.id.c, if (c?.playbackState?.state == PlaybackState.STATE_PLAYING) "⏸" else "▶", "play")
+                set(R.id.c, if (wanted ?: isPlaying(c?.playbackState)) "⏸" else "▶", "play")
                 set(R.id.d, "⏭", "next")
                 set(R.id.e, "♫", "music")
                 if (detail) {
@@ -168,10 +214,11 @@ class PanelService : Service() {
                 }
             }
             "mix" -> {
+                saveMix()
                 val on = mixerPlaying()
                 set(R.id.a, "←", "back")
-                set(R.id.info, if (on.isEmpty()) "No sound playing (start one in the app)" else on.joinToString { it.substringBefore("_v2").replace('_', ' ') })
-                set(R.id.b, "🔉", "mixDown"); set(R.id.c, "⏹", "mixStop"); set(R.id.d, "🔊", "mixUp")
+                set(R.id.info, if (on.isEmpty()) "Stopped · tap play: " + lastMix().joinToString { it.substringBefore("_v2").replace('_', ' ') } else on.joinToString { it.substringBefore("_v2").replace('_', ' ') })
+                set(R.id.b, "🔉", "mixDown"); set(R.id.c, if (on.isEmpty()) "▶" else "⏹", "mixToggle"); set(R.id.d, "🔊", "mixUp")
             }
             else -> {
                 set(R.id.a, "🎚", "mix"); set(R.id.b, "⏳", "cd"); set(R.id.c, "⏱", "sw"); set(R.id.d, "♫", "music")
@@ -199,6 +246,7 @@ class PanelService : Service() {
     private fun render() {
         handler.removeCallbacks(tick)
         if (!panelPrefs(this).getBoolean("float", false)) removeFloating()
+        watch()
         show()
         floating?.let { draw(it as FrameLayout) }
         StopwatchStore.checkpointAll(s)
@@ -237,7 +285,8 @@ class PanelService : Service() {
     private fun draw(box: FrameLayout) {
         val pr = panelPrefs(this)
         val scale = pr.getFloat("size", 1f)
-        val color = listOf(Color.WHITE, Color.CYAN, Color.GREEN, Color.YELLOW, 0xFFFF8A80.toInt())[pr.getInt("color", 0)]
+        val color = pr.getInt("fg", Color.WHITE)
+        val bg = pr.getInt("bg", 0xFF141414.toInt())
         val font = pr.getString("font", "").orEmpty()
         val face = if (font.isEmpty()) Typeface.DEFAULT_BOLD else Typeface.createFromAsset(assets, "fonts/$font")
         val view = panel(true).apply(applicationContext, box)
@@ -247,12 +296,14 @@ class PanelService : Service() {
                 x.textSize = (if (x is Chronometer) 22f else 15f) * scale
                 x.layoutParams.height = -2
                 x.setPadding(12, 8, 12, 8)
+                x.compoundDrawables.forEach { it?.mutate()?.setTint(color) }
             }
             if (x is ViewGroup) for (n in 0 until x.childCount) style(x.getChildAt(n))
         }
         style(view)
         view.background = GradientDrawable().apply {
-            setColor(Color.argb((pr.getFloat("alpha", 0.8f) * 255).toInt(), 20, 20, 20)); cornerRadius = 40f
+            setColor((bg and 0xFFFFFF) or ((pr.getFloat("alpha", 0.8f) * 255).toInt() shl 24)); cornerRadius = 48f
+            setStroke(2, 0x66FFFFFF)
         }
         val drag = box.tag as View.OnTouchListener
         view.findViewById<View>(R.id.chrono).setOnTouchListener(drag)
