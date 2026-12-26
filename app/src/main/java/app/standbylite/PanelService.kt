@@ -25,7 +25,7 @@ private val ICONS by lazy {
         "⏮" to R.drawable.p_prev, "⏭" to R.drawable.p_next, "♫" to R.drawable.p_music,
         "🔉" to R.drawable.p_voldown, "🔊" to R.drawable.p_volup, "🎚" to R.drawable.p_mix,
         "⏳" to R.drawable.p_sand, "⏱" to R.drawable.p_watch, "⧉" to R.drawable.p_float,
-        "⚙" to R.drawable.p_gear, "⇄" to R.drawable.p_swap
+        "⚙" to R.drawable.p_gear, "↺" to R.drawable.p_reset, "⇄" to R.drawable.p_swap
     )
 }
 
@@ -134,6 +134,7 @@ class PanelService : Service() {
             "volUp" -> volume(AudioManager.ADJUST_RAISE)
             "mixDown" -> mixerVolume(-0.1f)
             "mixUp" -> mixerVolume(0.1f)
+            "mixReset" -> { mixerStopAll(); panelPrefs(this).edit().remove("mixLast").apply() }
             "mixToggle" -> if (mixerPlaying().isNotEmpty()) { saveMix(); mixerStopAll() } else lastMix().forEach { mixerPlay(applicationContext, it) }
         }
     }
@@ -142,7 +143,7 @@ class PanelService : Service() {
         val on = mixerPlaying()
         if (on.isNotEmpty()) panelPrefs(this).edit().putString("mixLast", on.joinToString(",")).apply()
     }
-    private fun lastMix() = panelPrefs(this).getString("mixLast", "rain").orEmpty().split(",")
+    private fun lastMix() = panelPrefs(this).getString("mixLast", "").orEmpty().split(",").filter { it.isNotEmpty() }
 
     private fun pending(a: String): PendingIntent = PendingIntent.getForegroundService(
         this, a.hashCode(), Intent(this, PanelService::class.java).setAction(a),
@@ -155,8 +156,8 @@ class PanelService : Service() {
 
     /** Builds one view of the current page, used by both notification and floating window. */
     private fun panel(float: Boolean): RemoteViews {
-        val v = RemoteViews(packageName, R.layout.panel)
         val p = if (float) floatPage else page
+        val v = RemoteViews(packageName, if (p == "sw" || p == "cd") R.layout.panel_timer else R.layout.panel)
         listOf(R.id.a, R.id.b, R.id.c, R.id.d, R.id.e, R.id.f, R.id.g, R.id.h, R.id.i, R.id.k, R.id.chrono, R.id.info, R.id.extra)
             .forEach { v.setViewVisibility(it, View.GONE) }
         fun set(id: Int, text: String, action: String? = null) {
@@ -191,7 +192,7 @@ class PanelService : Service() {
                 } else {
                     val r = cd().target - System.currentTimeMillis()
                     set(R.id.info, "Calendar countdown · $name")
-                    set(R.id.d, when {
+                    set(R.id.chrono, when {
                         cd().target == 0L -> "No date"
                         r <= 0 -> "Done"
                         r <= 3_600_000L -> "${(r + 59_999) / 60_000}m"
@@ -217,8 +218,9 @@ class PanelService : Service() {
                 saveMix()
                 val on = mixerPlaying()
                 set(R.id.a, "←", "back")
-                set(R.id.info, if (on.isEmpty()) "Stopped · tap play: " + lastMix().joinToString { it.substringBefore("_v2").replace('_', ' ') } else on.joinToString { it.substringBefore("_v2").replace('_', ' ') })
-                set(R.id.b, "🔉", "mixDown"); set(R.id.c, if (on.isEmpty()) "▶" else "⏹", "mixToggle"); set(R.id.d, "🔊", "mixUp")
+                set(R.id.info, if (on.isEmpty() && lastMix().isEmpty()) "No sound (start one in the app)" else (if (on.isEmpty()) "Paused: " else "") + on.ifEmpty { lastMix() }.joinToString { it.substringBefore("_v2").replace('_', ' ') })
+                set(R.id.b, "🔉", "mixDown"); set(R.id.c, if (on.isEmpty()) "▶" else "⏸", "mixToggle"); set(R.id.d, "🔊", "mixUp")
+                set(R.id.e, "↺", "mixReset")
             }
             else -> {
                 set(R.id.a, "🎚", "mix"); set(R.id.b, "⏳", "cd"); set(R.id.c, "⏱", "sw"); set(R.id.d, "♫", "music")
@@ -238,6 +240,7 @@ class PanelService : Service() {
             .setCustomContentView(view)
             .setCustomBigContentView(view)
             .setOngoing(true).setOnlyAlertOnce(true)
+            .setDeleteIntent(pending("repost"))
             .build()
         if (Build.VERSION.SDK_INT >= 34) startForeground(7, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         else startForeground(7, n)
@@ -295,7 +298,7 @@ class PanelService : Service() {
                 x.setTextColor(color); x.typeface = face
                 x.textSize = (if (x is Chronometer) 22f else 15f) * scale
                 x.layoutParams.height = -2
-                x.setPadding(12, 8, 12, 8)
+                x.setPadding(2, 8, 2, 8)
                 x.compoundDrawables.forEach { it?.mutate()?.setTint(color) }
             }
             if (x is ViewGroup) for (n in 0 until x.childCount) style(x.getChildAt(n))
