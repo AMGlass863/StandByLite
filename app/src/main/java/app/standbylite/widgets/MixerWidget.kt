@@ -192,3 +192,4 @@ object MixerWidget : StandbyWidget {
 fun mixerPlaying(): List<String> = Mixer.on.filterValues { it }.keys.toList()
 fun mixerStopAll() = mixerPlaying().forEach { Mixer.pause(it) }
 fun mixerVolume(d: Float) = mixerPlaying().forEach { Mixer.setVolume(it, ((Mixer.volume[it] ?: 0.5f) + d).coerceIn(0f, 1f)) }
+fun mixerPlay(c: Context, key: String) = Mixer.play(c, key)
