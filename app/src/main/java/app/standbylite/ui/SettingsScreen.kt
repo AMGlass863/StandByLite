@@ -54,6 +54,8 @@ fun SettingsScreen(onBack: () -> Unit) {
         SwitchRow("24-hour time", "Used by clock and alarm widgets", s.use24h)
         SwitchRow("Temperature in Fahrenheit", "Battery widget", s.fahrenheit)
 
+        PanelSettings()
+
         SettingTitle("Orientation")
         ChipRow(listOf("Landscape", "Portrait", "Auto"), s.orientation.value) { s.orientation.set(it) }
 
